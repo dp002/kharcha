@@ -95,7 +95,8 @@ pre{white-space:pre-wrap;font-size:12px;background:var(--card);border:1px solid 
 <script>
 {
 const KEY='kharcha_v1';
-const CATS=['Food & Dining','Groceries','Shopping','Travel','Bills & Utilities','Fuel','Entertainment','Subscriptions','Health','Transfers','Fixed costs','Other'];
+const CATS=['Food & Dining','Groceries','Shopping','Travel','Bills & Utilities','Fuel','Entertainment','Subscriptions','Health','Fixed costs','Transfers','Client / Reimbursable','Other'];
+const NOCOUNT=new Set(['Transfers','Client / Reimbursable']);
 const INCOME_CATS=['Salary','Business','Refund','Other income'];
 const SOURCES=['Cash','Union Bank (UPI)','HDFC Pixel Play CC','IDFC FIRST CC','IDFC Savings','IDFC Debit (XX9852)'];
 const KEYWORDS={
@@ -223,7 +224,8 @@ function retryUnparsed(){
 
 /* ---------- data helpers ---------- */
 const inMonth=(t,v)=>t.date.slice(0,7)===v;
-const spends=v=>S.txns.filter(t=>t.type==='expense'&&!t.excluded&&inMonth(t,v));
+const counts=t=>t.type==='expense'&&!t.excluded&&!NOCOUNT.has(t.category);
+const spends=v=>S.txns.filter(t=>counts(t)&&inMonth(t,v));
 const sum=a=>a.reduce((s,t)=>s+t.amount,0);
 function groupSum(arr,key){const o={};arr.forEach(t=>o[t[key]]=(o[t[key]]||0)+t.amount);return Object.entries(o).sort((a,b)=>b[1]-a[1]);}
 
@@ -253,7 +255,7 @@ function homeView(){
     const col=pct>=100?'var(--warn)':pct>=80?'var(--amber)':'var(--ink)';
     budget=`<div class="card"><div class="row between"><h2>Budget (day-to-day)</h2><span class="num">${inr(daily)} / ${inr(S.budget)}</span></div><div class="bar"><i style="width:${Math.min(pct,100).toFixed(1)}%;background:${col}"></i></div>${pct>=100?`<div class="warn">Over budget by ${inr(daily-S.budget)}</div>`:pct>=80?`<div class="warn" style="color:var(--amber)">${Math.round(pct)}% used. ${inr(S.budget-daily)} left.</div>`:`<div class="mute" style="margin-top:6px">${inr(S.budget-daily)} left</div>`}</div>`;
   }
-  const skipped=S.txns.filter(t=>t.excluded&&inMonth(t,ym)).length;
+  const skipped=S.txns.filter(t=>t.type==='expense'&&!counts(t)&&inMonth(t,ym)).length;
   return `${monthBar()}
   <div class="card hero"><div class="sub">Spent in ${ymLabel(ym).split(' ')[0]}</div><div class="big num">${inr(total)}</div><div class="sub">${diff}</div></div>
   <div class="grid2">
@@ -266,7 +268,7 @@ function homeView(){
   <div class="card"><h2>Where it went</h2>${bars(groupSum(cur,'category'),total)}</div>
   <div class="card"><h2>By payment method</h2>${bars(groupSum(cur,'source'),total)}</div>
   <div class="card"><h2>Top merchants</h2>${bars(groupSum(cur,'merchant').slice(0,5),total)}</div>
-  ${skipped?`<div class="mute" style="text-align:center">${skipped} skipped entr${skipped>1?'ies':'y'} (card bills) this month, not counted</div>`:''}
+  ${skipped?`<div class="mute" style="text-align:center">${skipped} skipped entr${skipped>1?'ies':'y'} (card bills, transfers, client payments) not counted this month</div>`:''}
   ${!S.txns.length?`<div class="card empty">No entries yet.<br>Go to <b>Sync</b> to import bank SMS, or tap <b>Add</b>.</div>`:''}`;
 }
 
@@ -280,7 +282,8 @@ function listView(){
   let last='';
   rows.forEach(t=>{
     if(t.date!==last){html+=`<div class="day">${dayLabel(t.date)}</div>`;last=t.date;}
-    html+=`<div class="tx ${t.excluded?'ex':''}" data-id="${t.id}"><div class="m"><div class="t">${esc(t.merchant||t.category)}${t.excluded?'<span class="pill">skipped</span>':''}</div><div class="mute">${esc(t.category)} · ${esc(t.source)}</div></div><div class="a num ${t.type==='income'?'in':''}">${t.type==='income'?'+':''}${inrSmart(t.amount)}</div></div>`;
+    const nc=t.type==='expense'&&!counts(t);
+    html+=`<div class="tx ${nc?'ex':''}" data-id="${t.id}"><div class="m"><div class="t">${esc(t.merchant||t.category)}${t.excluded?'<span class="pill">skipped</span>':nc?'<span class="pill">not counted</span>':''}</div><div class="mute">${esc(t.category)} · ${esc(t.source)}</div></div><div class="a num ${t.type==='income'?'in':''}">${t.type==='income'?'+':''}${inrSmart(t.amount)}</div></div>`;
   });
   return html+'</div>';
 }
